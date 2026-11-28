@@ -12,10 +12,48 @@
 <body>
     <header class="navbar">
         <div class="logo">PHISH<span>GUARD</span></div>
-        <div class="nav-label">CYBERSECURITY TRAINING SIMULATOR</div>
+        <div class="nav-actions">
+            <span class="nav-label">CYBERSECURITY TRAINING SIMULATOR</span>
+            <button id="dashboardNavButton" class="nav-button" type="button">Dashboard</button>
+            <button id="homeNavButton" class="nav-button" type="button">Home</button>
+        </div>
     </header>
 
     <main class="container">
+
+        <!-- PERFORMANCE DASHBOARD -->
+        <section id="dashboard" class="dashboard hidden">
+            <div class="dashboard-heading">
+                <p class="eyebrow">YOUR TRAINING OVERVIEW</p>
+                <h1>Performance <span>Dashboard</span></h1>
+                <p class="hero-description">Track your progress, accuracy, and phishing detection strengths.</p>
+            </div>
+            <div class="dashboard-metrics">
+                <article class="dashboard-metric"><span class="metric-label">SCENARIOS ANSWERED</span><strong id="dashCompleted">0</strong><small>Unique scenarios completed</small></article>
+                <article class="dashboard-metric"><span class="metric-label">OVERALL ACCURACY</span><strong id="dashAccuracy">0%</strong><small>Correct answers across all attempts</small></article>
+                <article class="dashboard-metric"><span class="metric-label">CORRECT ANSWERS</span><strong id="dashCorrect">0</strong><small>Total correct responses</small></article>
+                <article class="dashboard-metric"><span class="metric-label">TRAINING STREAK</span><strong id="dashStreak">0</strong><small>Consecutive days with a completed session</small></article>
+            </div>
+            <div class="dashboard-grid">
+                <section class="dashboard-panel">
+                    <div class="panel-heading"><h2>Category Performance</h2><span>Accuracy by topic</span></div>
+                    <div id="categoryAnalytics"><p class="empty-state">Complete a training session to see your category analytics.</p></div>
+                </section>
+                <section class="dashboard-panel">
+                    <div class="panel-heading"><h2>Training Insights</h2><span>Your current strengths</span></div>
+                    <div id="trainingInsights"><p class="empty-state">Your strongest and weakest categories will appear here after training.</p></div>
+                </section>
+            </div>
+            <section class="dashboard-panel activity-panel">
+                <div class="panel-heading"><h2>Recent Activity</h2><span>Latest completed sessions</span></div>
+                <div id="recentActivity"><p class="empty-state">No completed sessions yet. Start training to build your history.</p></div>
+            </section>
+            <div class="dashboard-actions">
+                <button id="dashboardStartButton" class="primary-btn" type="button">Start Training →</button>
+                <button id="clearStatsButton" class="secondary-btn" type="button">Reset Analytics</button>
+            </div>
+            <p class="dashboard-note">Analytics are saved in this browser using local storage. Clearing browser data will reset them.</p>
+        </section>
 
         <!-- HOME SCREEN -->
         <section class="hero">

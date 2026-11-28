@@ -113,6 +113,180 @@ let answered = false;
 let quizScenarios = [];
 let categoryResults = {};
 
+const ANALYTICS_KEY = "phishguardAnalytics";
+const categoryNames = [...new Set(scenarios.map(s => s.category))];
+
+function loadAnalytics() {
+    const defaults = { totalAnswers: 0, correctAnswers: 0, completedIds: [], categories: {}, sessions: [], streak: 0, lastSessionDate: null };
+    try {
+        const saved = JSON.parse(localStorage.getItem(ANALYTICS_KEY));
+        return saved && typeof saved === "object" ? { ...defaults, ...saved } : defaults;
+    } catch (error) {
+        return defaults;
+    }
+}
+let analytics = loadAnalytics();
+
+function saveAnalytics() {
+    localStorage.setItem(ANALYTICS_KEY, JSON.stringify(analytics));
+}
+
+function localDateKey(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function recordAnswer(scenario, correct) {
+    analytics.totalAnswers++;
+    if (correct) analytics.correctAnswers++;
+    if (!analytics.completedIds.includes(scenario.id)) analytics.completedIds.push(scenario.id);
+    if (!analytics.categories[scenario.category]) analytics.categories[scenario.category] = { correct: 0, total: 0 };
+    analytics.categories[scenario.category].total++;
+    if (correct) analytics.categories[scenario.category].correct++;
+    saveAnalytics();
+}
+
+function recordSession() {
+    const today = localDateKey();
+    if (analytics.lastSessionDate !== today) {
+        if (analytics.lastSessionDate) {
+            const previous = new Date(`${analytics.lastSessionDate}T00:00:00`);
+            const yesterday = new Date();
+            yesterday.setDate(yesterday.getDate() - 1);
+            analytics.streak = localDateKey(yesterday) === analytics.lastSessionDate ? analytics.streak + 1 : 1;
+        } else {
+            analytics.streak = 1;
+        }
+        analytics.lastSessionDate = today;
+    }
+    const total = quizScenarios.length;
+    analytics.sessions.unshift({
+        date: today,
+        score,
+        total,
+        accuracy: total ? Math.round(score / total * 100) : 0
+    });
+    analytics.sessions = analytics.sessions.slice(0, 8);
+    saveAnalytics();
+}
+
+function renderDashboard() {
+    const setText = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = value;
+    };
+    setText("dashCompleted", analytics.completedIds.length);
+    setText("dashAccuracy", `${analytics.totalAnswers ? Math.round(analytics.correctAnswers / analytics.totalAnswers * 100) : 0}%`);
+    setText("dashCorrect", analytics.correctAnswers);
+    setText("dashStreak", analytics.streak);
+
+    const categoryContainer = document.getElementById("categoryAnalytics");
+    if (categoryContainer) {
+        categoryContainer.innerHTML = "";
+        const entries = categoryNames
+            .filter(name => analytics.categories[name] && analytics.categories[name].total > 0)
+            .map(name => ({ name, ...analytics.categories[name] }));
+        if (!entries.length) {
+            categoryContainer.innerHTML = '<p class="empty-state">Complete a training session to see your category analytics.</p>';
+        } else {
+            entries.sort((a, b) => (b.correct / b.total) - (a.correct / a.total));
+            entries.forEach(item => {
+                const pct = Math.round(item.correct / item.total * 100);
+                const row = document.createElement("div");
+                row.className = "category-row";
+                const top = document.createElement("div");
+                top.className = "category-row-top";
+                const name = document.createElement("span");
+                name.textContent = item.name;
+                const scoreLabel = document.createElement("strong");
+                scoreLabel.textContent = `${pct}% · ${item.correct}/${item.total}`;
+                top.append(name, scoreLabel);
+                const track = document.createElement("div");
+                track.className = "analytics-track";
+                const fill = document.createElement("div");
+                fill.className = "analytics-fill";
+                fill.style.width = `${pct}%`;
+                track.appendChild(fill);
+                row.append(top, track);
+                categoryContainer.appendChild(row);
+            });
+        }
+    }
+
+    const insightContainer = document.getElementById("trainingInsights");
+    if (insightContainer) {
+        insightContainer.innerHTML = "";
+        const entries = categoryNames
+            .filter(name => analytics.categories[name] && analytics.categories[name].total > 0)
+            .map(name => ({ name, ...analytics.categories[name], pct: Math.round(analytics.categories[name].correct / analytics.categories[name].total * 100) }));
+        if (!entries.length) {
+            insightContainer.innerHTML = '<p class="empty-state">Your strongest and weakest categories will appear here after training.</p>';
+        } else {
+            entries.sort((a, b) => b.pct - a.pct);
+            const strongest = entries[0];
+            const weakest = entries[entries.length - 1];
+            const addInsight = (label, item, detail) => {
+                const box = document.createElement("div");
+                box.className = "insight-item";
+                const tag = document.createElement("span");
+                tag.textContent = label;
+                const title = document.createElement("strong");
+                title.textContent = `${item.name} · ${item.pct}%`;
+                const desc = document.createElement("p");
+                desc.textContent = detail;
+                box.append(tag, title, desc);
+                insightContainer.appendChild(box);
+            };
+            addInsight("STRONGEST CATEGORY", strongest, `${strongest.correct} correct out of ${strongest.total} answers.`);
+            addInsight("NEEDS MORE PRACTICE", weakest, `${weakest.correct} correct out of ${weakest.total} answers. Review the explanations and try again.`);
+        }
+    }
+
+    const activity = document.getElementById("recentActivity");
+    if (activity) {
+        activity.innerHTML = "";
+        if (!analytics.sessions.length) {
+            activity.innerHTML = '<p class="empty-state">No completed sessions yet. Start training to build your history.</p>';
+        } else {
+            analytics.sessions.forEach(session => {
+                const row = document.createElement("div");
+                row.className = "activity-row";
+                const left = document.createElement("div");
+                const date = document.createElement("div");
+                date.textContent = new Date(`${session.date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+                const sub = document.createElement("div");
+                sub.className = "activity-date";
+                sub.textContent = `${session.score} of ${session.total} correct`;
+                left.append(date, sub);
+                const right = document.createElement("span");
+                right.className = "activity-score";
+                right.textContent = `${session.accuracy}%`;
+                row.append(left, right);
+                activity.appendChild(row);
+            });
+        }
+    }
+}
+
+function showDashboard() {
+    document.querySelector(".hero")?.classList.add("hidden");
+    document.getElementById("training")?.classList.add("hidden");
+    document.getElementById("results")?.classList.add("hidden");
+    document.getElementById("dashboard")?.classList.remove("hidden");
+    renderDashboard();
+}
+
+function showHome() {
+    document.getElementById("dashboard")?.classList.add("hidden");
+    document.getElementById("training")?.classList.add("hidden");
+    document.getElementById("results")?.classList.add("hidden");
+    document.querySelector(".hero")?.classList.remove("hidden");
+    document.querySelector(".stats")?.classList.remove("hidden");
+}
+
+
 const startButton = document.getElementById("startButton");
 const training = document.getElementById("training");
 const results = document.getElementById("results");
@@ -149,6 +323,7 @@ function startTraining() {
     document.querySelector(".stats")?.classList.add("hidden");
 
     results.classList.add("hidden");
+    document.getElementById("dashboard")?.classList.add("hidden");
     training.classList.remove("hidden");
 
     loadScenario();
@@ -201,6 +376,7 @@ function checkAnswer(userAnswer) {
     if (correct) {
         score++;
     }
+    recordAnswer(scenario, correct);
 
     if (!categoryResults[scenario.category]) {
         categoryResults[scenario.category] = {
@@ -239,6 +415,7 @@ function nextScenario() {
 }
 
 function showResults() {
+    recordSession();
     training.classList.add("hidden");
     results.classList.remove("hidden");
 
@@ -295,3 +472,14 @@ document.querySelectorAll(".answer-btn").forEach(button => {
 document.getElementById("nextButton").addEventListener("click", nextScenario);
 
 document.getElementById("restartButton").addEventListener("click", startTraining);
+
+document.getElementById("dashboardNavButton")?.addEventListener("click", showDashboard);
+document.getElementById("homeNavButton")?.addEventListener("click", showHome);
+document.getElementById("dashboardStartButton")?.addEventListener("click", startTraining);
+document.getElementById("clearStatsButton")?.addEventListener("click", () => {
+    if (confirm("Reset all saved PhishGuard analytics? This cannot be undone.")) {
+        localStorage.removeItem(ANALYTICS_KEY);
+        analytics = loadAnalytics();
+        renderDashboard();
+    }
+});
